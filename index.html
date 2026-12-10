@@ -174,6 +174,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .item .v { font-weight: 700 }
 .item .v.plus { color: var(--plus) }
 .empty { color: var(--muted); font-size: .9rem; padding: 12px 0 }
+.listbar { display: flex; flex-direction: column; gap: 8px; margin-bottom: 4px }
+.filt { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: .85rem; background: var(--accent-soft); border-radius: 10px; padding: 8px 12px }
+.filt b { overflow-wrap: anywhere }
+.date-row select { width: auto; padding: 7px 30px 7px 10px }
 
 /* sheets */
 .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 20; display: flex; align-items: flex-end; justify-content: center }
@@ -204,6 +208,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .rrow.off { opacity: .45 }
 .rrow .rnote { grid-column: 2 / -1; font-size: .78rem; color: var(--muted) }
 .rsum { display: flex; justify-content: space-between; font-weight: 700; padding-top: 8px; border-top: 1px solid var(--line) }
+/* iPhone zooms the page when a field with text under 16px gets focus */
+@media (max-width: 820px) { input, select, textarea { font-size: 16px !important } }
 @media (prefers-reduced-motion: no-preference) { .meter span, .lrow .track span { transition: width .3s ease } .donut circle { transition: stroke-dasharray .3s ease } }
 </style>
 </head>
@@ -259,12 +265,14 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
         <select id="aCat" aria-label="Category"></select>
         <select id="aSub" aria-label="Subcategory"></select>
       </div>
+      <select id="aInc" aria-label="Income category" hidden></select>
       <div class="note" id="aNote" hidden></div>
       <div class="opts" id="opts">
         <div class="seg mini" role="group" aria-label="Paid from">
           <button type="button" id="sShared" aria-pressed="true">Shared</button>
           <button type="button" id="sMine" aria-pressed="false">Mine</button>
         </div>
+        <div class="date-row" id="aPaidWrap"><label for="aPaid">Paid by</label><select id="aPaid"></select></div>
         <div class="date-row"><label for="d">Date</label><input type="date" id="d"></div>
       </div>
       <div class="msg" id="msg" hidden></div>
@@ -349,6 +357,15 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
     <section>
       <h2 id="listTitle">Purchases</h2>
+      <div class="listbar">
+        <div class="seg mini" id="lSeg" role="group" aria-label="Show">
+          <button type="button" id="lAll" aria-pressed="true">All</button>
+          <button type="button" id="lExp" aria-pressed="false">Expenses</button>
+          <button type="button" id="lInc" aria-pressed="false">Income</button>
+        </div>
+        <div class="filt" id="lFilt" hidden><span>Only <b id="lFiltName"></b></span><button class="link" type="button" id="lFiltClear">Show all</button></div>
+        <div class="note" id="lSum"></div>
+      </div>
       <div class="list" id="list"></div>
     </section>
   </div>
@@ -364,10 +381,14 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       <label class="field" for="eAmount">Price, €<input type="number" id="eAmount" step="0.01" min="0.01" inputmode="decimal"></label>
       <label class="field" for="eDate">Date<input type="date" id="eDate"></label>
     </div>
-    <div class="field">Paid from
-      <div class="seg mini"><button type="button" id="eShared" aria-pressed="true">Shared</button><button type="button" id="eMine" aria-pressed="false">Mine</button></div>
+    <div class="two" id="eWhoWrap">
+      <div class="field">Paid from
+        <div class="seg mini"><button type="button" id="eShared" aria-pressed="true">Shared</button><button type="button" id="eMine" aria-pressed="false">Mine</button></div>
+      </div>
+      <label class="field" for="ePaid">Paid by<select id="ePaid"></select></label>
     </div>
-    <div class="field">Category
+    <label class="field" for="eInc" id="eIncWrap" hidden>Income category<select id="eInc"></select></label>
+    <div class="field" id="eCatWrap">Category
       <div class="pick"><select id="eCat" aria-label="Category"></select><select id="eSub" aria-label="Subcategory"></select></div>
       <span class="hint" id="eNote"></span>
     </div>
@@ -393,6 +414,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   <!-- categories -->
   <div class="sheet" id="shCats" hidden>
     <div class="sheet-head"><h3>Categories</h3><button class="icon" type="button" data-close aria-label="Close">✕</button></div>
+    <div class="seg mini" role="group" aria-label="Category type">
+      <button type="button" id="cExp" aria-pressed="true">Expenses</button>
+      <button type="button" id="cInc" aria-pressed="false">Income</button>
+    </div>
     <div class="note">Rename by editing a name. Hidden categories disappear from pickers but keep their history.</div>
     <div class="catedit" id="catEdit"></div>
     <div class="add-row"><input type="text" id="newCat" placeholder="New category" aria-label="New category name"><button class="btn small" type="button" id="addCat">Add</button></div>
@@ -421,6 +446,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
           <div class="seg mini"><button type="button" id="iShared" aria-pressed="true">Shared</button><button type="button" id="iMine" aria-pressed="false">Mine</button></div>
         </div>
       </div>
+      <label class="field" for="iPaid">Paid by<select id="iPaid"></select></label>
       <div class="note">For products you already have, the category comes from your list. Changing it moves all their purchases.</div>
       <div class="review" id="review"></div>
       <div class="rsum"><span id="rCount"></span><span id="rTotal" class="num"></span></div>
@@ -521,6 +547,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     gifts: ["gift","present","flowers","birthday","christmas","wrapping"],
   };
   const NONE = "";   // "no subcategory"
+  // categories for money added to the shared pot
+  const DEFAULT_INC = [
+    { id: "salary", name: "Salary" }, { id: "bonus", name: "Bonus" }, { id: "side", name: "Side income" },
+    { id: "gifts", name: "Gifts" }, { id: "refunds", name: "Refunds & cashback" }, { id: "other", name: "Other" },
+  ];
 
   // ================= helpers =================
   const $ = id => document.getElementById(id);
@@ -555,13 +586,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     if (!res.ok) throw new GhError(res.status, (await res.json().catch(() => ({}))).message || res.statusText);
     return res.json();
   }
-  const emptyDoc = () => ({ items: [], contributions: [], fixed: [], products: {}, categories: null });
+  const emptyDoc = () => ({ items: [], contributions: [], fixed: [], products: {}, categories: null, incomeCategories: null, people: [] });
   function cleanDoc(d) {
     d = d && typeof d === "object" ? d : {};
     return {
+      ...d,
       items: Array.isArray(d.items) ? d.items : [], contributions: Array.isArray(d.contributions) ? d.contributions : [],
       fixed: Array.isArray(d.fixed) ? d.fixed : [], products: d.products && typeof d.products === "object" && !Array.isArray(d.products) ? d.products : {},
       categories: Array.isArray(d.categories) && d.categories.length ? d.categories : null,
+      incomeCategories: Array.isArray(d.incomeCategories) && d.incomeCategories.length ? d.incomeCategories : null,
+      people: Array.isArray(d.people) ? d.people.map(String).filter(Boolean) : [],
     };
   }
   async function readRemote(c = cfg) {
@@ -589,8 +623,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   }
 
   // ================= state =================
-  let items = [], contribs = [], fixed = [], products = {}, customCats = null;
-  let view = "shared", addScope = "shared";
+  let items = [], contribs = [], fixed = [], products = {}, customCats = null, customInc = null, people = [];
+  let view = "shared", addScope = "shared", listKind = "all";
   let mode = "week", offset = 0;
   let drill = { cat: null, sub: null, prod: null };
   let catTouched = false, billsEditing = false;
@@ -599,14 +633,46 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   const isDate = s => /^\d{4}-\d{2}-\d{2}$/.test(s);
   const normItem = v => ({ id: String(v.id || uid()), title: String(v.title || "").trim() || "Untitled", amount: Number(v.amount) || 0,
     date: isDate(v.date) ? v.date : iso(new Date(Number(v.at) || Date.now())), by: String(v.by || "?"), at: Number(v.at) || 0,
-    scope: v.scope === "personal" ? "personal" : "shared", kind: v.kind === "monthly" ? "monthly" : "daily", tpl: v.tpl ? String(v.tpl) : null });
+    scope: v.scope === "personal" ? "personal" : "shared", kind: v.kind === "monthly" ? "monthly" : "daily", tpl: v.tpl ? String(v.tpl) : null,
+    paidBy: String(v.paidBy || v.by || "?") });
   const normContrib = v => ({ id: String(v.id || uid()), amount: Number(v.amount) || 0, by: String(v.by || "?"),
-    date: isDate(v.date) ? v.date : iso(new Date(Number(v.at) || Date.now())), at: Number(v.at) || 0 });
+    date: isDate(v.date) ? v.date : iso(new Date(Number(v.at) || Date.now())), at: Number(v.at) || 0, cat: v.cat ? String(v.cat) : "other" });
   const normFixed = v => ({ id: String(v.id || uid()), name: String(v.name || ""), amount: Number(v.amount) || 0 });
   function setDoc(d) {
     items = d.items.map(normItem); contribs = d.contributions.map(normContrib); fixed = d.fixed.map(normFixed);
-    products = d.products || {}; customCats = d.categories || null;
-    buildCatIndex();
+    products = d.products || {}; customCats = d.categories || null; customInc = d.incomeCategories || null; people = d.people || [];
+    buildCatIndex(); buildIncIndex();
+  }
+  // everyone who uses this budget: registered names plus anyone seen in the data
+  function peopleNames() {
+    const all = [cfg ? cfg.name : null, ...people, ...items.map(x => x.by), ...items.map(x => x.paidBy), ...contribs.map(x => x.by)];
+    return [...new Set(all.filter(n => n && n !== "?"))];
+  }
+  function fillPeople(sel, value) {
+    sel.textContent = "";
+    const names = peopleNames(); if (value && !names.includes(value)) names.push(value);
+    for (const n of names) { const o = el("option", null, n + (cfg && n === cfg.name ? " (me)" : "")); o.value = n; sel.append(o); }
+    sel.value = value || (cfg ? cfg.name : names[0]);
+  }
+
+  // ---- income categories ----
+  let INC = [], incIdx = {};
+  function buildIncIndex() {
+    INC = (customInc || DEFAULT_INC).map(c => ({ id: String(c.id), name: String(c.name || "Unnamed"), hidden: !!c.hidden }));
+    if (!INC.some(c => c.id === "other")) INC.push({ id: "other", name: "Other", hidden: false });
+    incIdx = {}; for (const c of INC) incIdx[c.id] = c;
+  }
+  buildIncIndex();
+  const incName = id => (incIdx[id] || incIdx.other).name;
+  function fillInc(sel, value) {
+    sel.textContent = "";
+    for (const c of INC) if (!c.hidden || c.id === value) { const o = el("option", null, c.name); o.value = c.id; sel.append(o); }
+    sel.value = incIdx[value] ? value : "other";
+  }
+  // a new contribution starts with the category this person used last
+  function lastIncCat() {
+    const mine = contribs.filter(c => c.by === (cfg && cfg.name) && c.cat !== "other").sort((a, b) => b.at - a.at)[0];
+    return mine && incIdx[mine.cat] && !incIdx[mine.cat].hidden ? mine.cat : (incIdx.salary && !incIdx.salary.hidden ? "salary" : "other");
   }
 
   // ---- category index ----
@@ -748,6 +814,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     const p = parse($("q").value), pv = $("preview");
     const isContrib = !!(p && p.contribution);
     $("pick").hidden = isContrib || !p; $("opts").querySelector(".seg").hidden = isContrib; $("aNote").hidden = true;
+    $("aPaidWrap").hidden = isContrib;
+    if (isContrib && $("aInc").hidden) fillInc($("aInc"), lastIncCat());
+    $("aInc").hidden = !isContrib;
     if (!p) {
       pv.textContent = $("q").value.trim() ? "Add the price at the end, e.g. bread 1.20" : "Purchase: “apples 2”. Add money to the shared pot: “+500”";
       $("addBtn").disabled = true; $("addBtn").textContent = "Add"; return;
@@ -755,12 +824,13 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     pv.textContent = "";
     if (isContrib) {
       const b = el("b", null, "+" + eur(p.amount));
-      pv.append(b, ` into the shared pot from ${cfg.name}`);
+      pv.append(b, ` into the shared pot from ${cfg.name} · ${incName($("aInc").value)}`);
       $("addBtn").textContent = "Add money";
     } else {
       const key = norm(p.title);
       if (!catTouched) { const r = resolve(p.title); setPick($("aCat"), $("aSub"), r.cat, r.sub); }
-      pv.append(el("b", null, productName(key) === cap(key) ? p.title : productName(key)), " · ", el("b", null, eur(p.amount)), " · " + (addScope === "shared" ? "from shared money" : "personal"));
+      const payer = $("aPaid").value;
+      pv.append(el("b", null, productName(key) === cap(key) ? p.title : productName(key)), " · ", el("b", null, eur(p.amount)), " · " + (addScope === "shared" ? "from shared money" : "personal") + (payer && payer !== cfg.name ? ` · paid by ${payer}` : ""));
       const note = moveNote(key, readPick($("aCat"), $("aSub")));
       if (note && catTouched) { $("aNote").hidden = false; $("aNote").textContent = note; $("aNote").className = "note warn"; }
       else if (products[key]) { const n = countOf(key); $("aNote").hidden = false; $("aNote").className = "note"; $("aNote").textContent = `Known product · bought ${plural(n, "time", "times")} before`; }
@@ -769,6 +839,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     $("addBtn").disabled = busy;
   }
   $("q").addEventListener("input", () => { if (!$("q").value.trim()) catTouched = false; updatePreview(); });
+  $("aInc").onchange = updatePreview;
+  $("aPaid").onchange = updatePreview;
   $("d").value = iso(new Date());
 
   function showMsg(id, t) { $(id).hidden = !t; $(id).textContent = t || ""; }
@@ -780,22 +852,22 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     busy = true; $("addBtn").disabled = true; const label = $("addBtn").textContent; $("addBtn").textContent = "Saving…"; showMsg("msg", "");
     try {
       if (p.contribution) {
-        const rec = { id: uid(), amount: round2(p.amount), by: cfg.name, date, at: Date.now() };
-        await mutate(d => { d.contributions.push(rec); return d; }, `+ contribution ${rec.amount} (${rec.by})`);
+        const rec = { id: uid(), amount: round2(p.amount), by: cfg.name, date, at: Date.now(), cat: $("aInc").value || "other" };
+        await mutate(d => { d.contributions.push(rec); return d; }, `+ contribution ${rec.amount} ${incName(rec.cat)} (${rec.by})`);
       } else {
         const pick = readPick($("aCat"), $("aSub")), key = norm(p.title);
         const title = products[key] ? productName(key) : p.title;
-        const rec = { id: uid(), title, amount: round2(p.amount), date, by: cfg.name, at: Date.now(), scope: addScope, kind: "daily" };
+        const rec = { id: uid(), title, amount: round2(p.amount), date, by: cfg.name, paidBy: $("aPaid").value || cfg.name, at: Date.now(), scope: addScope, kind: "daily" };
         await mutate(d => { d.items.push(rec); d.products[key] = { name: (d.products[key] && d.products[key].name) || title, cat: pick.cat, sub: pick.sub }; return d; },
           `${rec.scope === "personal" ? "personal" : "shared"}: ${rec.title} ${rec.amount} (${rec.by})`);
       }
-      $("q").value = ""; catTouched = false; $("d").value = iso(new Date()); $("q").focus();
+      $("q").value = ""; catTouched = false; $("d").value = iso(new Date()); fillPeople($("aPaid"), cfg.name); $("aInc").hidden = true; $("q").focus();
     } catch (err) { showMsg("msg", errText(err)); }
     busy = false; $("addBtn").textContent = label; updatePreview();
   });
 
   // ================= views & period =================
-  function setView(v) { view = v; setSeg($("vShared"), $("vMine"), v === "shared"); setAddScope(v === "mine" ? "personal" : "shared"); render(); }
+  function setView(v) { view = v; listKind = v === "shared" ? "all" : "exp"; setSeg($("vShared"), $("vMine"), v === "shared"); setAddScope(v === "mine" ? "personal" : "shared"); render(); }
   $("vShared").onclick = () => setView("shared");
   $("vMine").onclick = () => setView("mine");
   function setMode(m) { mode = m; offset = 0; setSeg($("mWeek"), $("mMonth"), m === "week"); render(); }
@@ -816,7 +888,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   });
   async function payBill(f) {
     const key = norm(f.name), r = resolve(f.name);
-    const rec = { id: uid(), title: f.name, amount: f.amount, date: iso(new Date()), by: cfg.name, at: Date.now(), scope: "shared", kind: "monthly", tpl: f.id };
+    const rec = { id: uid(), title: f.name, amount: f.amount, date: iso(new Date()), by: cfg.name, paidBy: cfg.name, at: Date.now(), scope: "shared", kind: "monthly", tpl: f.id };
     try { await mutate(d => { d.items.push(rec); if (!d.products[key]) d.products[key] = { name: f.name, cat: r.cat === "other" ? "housing" : r.cat, sub: r.cat === "other" ? null : r.sub }; return d; }, `paid: ${f.name} ${f.amount} (${cfg.name})`); showMsg("msg", ""); }
     catch (err) { showMsg("msg", errText(err)); }
   }
@@ -989,7 +1061,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     $("budgetSec").hidden = !shared; $("billsSec").hidden = !shared; $("peopleSec").hidden = !shared;
     if (shared) { const B = budget(); renderBudget(B); renderBills(B); }
     $("periodTitle").textContent = shared ? "Shared spending" : "My personal spending";
-    $("listTitle").textContent = shared ? "Purchases and contributions" : "My purchases";
+    $("listTitle").textContent = shared ? "Spending and income" : "My purchases";
+    if (document.activeElement !== $("aPaid")) fillPeople($("aPaid"), $("aPaid").value || cfg.name);
 
     const r = range(), s = iso(r.start), e = iso(r.end), pr = prevRange(r), ps = iso(pr.start), pe = iso(pr.end);
     $("plabel").textContent = periodLabel(r);
@@ -1013,11 +1086,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     // people (shared view)
     const cInP = shared ? contribs.filter(x => x.date >= s && x.date <= e) : [];
     if (shared) {
-      const names = [...new Set([cfg.name, ...items.filter(x => x.scope === "shared").map(x => x.by), ...contribs.map(x => x.by)])];
+      const names = peopleNames();
       const put = {}, spentBy = {};
       for (const n of names) { put[n] = 0; spentBy[n] = 0; }
       for (const c of contribs) put[c.by] += c.amount;
-      for (const x of inP) spentBy[x.by] += x.amount;
+      for (const x of inP) spentBy[x.paidBy] = (spentBy[x.paidBy] || 0) + x.amount;
       const ppl = $("people"); ppl.textContent = "";
       for (const n of names) {
         const card = el("div", "person"), d = el("div");
@@ -1033,34 +1106,62 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       } else st.hidden = true;
     }
 
-    // list
-    const rows = [...inP.map(x => ({ t: "e", x })), ...cInP.map(x => ({ t: "c", x }))].sort((a, b) => b.x.date.localeCompare(a.x.date) || b.x.at - a.x.at);
+    // list: Expenses / Income filter, and the category picked in the chart narrows the expenses
+    $("lSeg").hidden = !shared;
+    [["lAll", "all"], ["lExp", "exp"], ["lInc", "inc"]].forEach(([id, k]) => $(id).setAttribute("aria-pressed", String(listKind === k)));
+    const drilled = !!drill.cat && listKind !== "inc";
+    $("lFilt").hidden = !drilled;
+    if (drilled) $("lFiltName").textContent = drill.prod ? productName(drill.prod)
+      : drill.sub != null && catIdx[drill.cat].subs.length ? `${catIdx[drill.cat].name} › ${drill.sub === NONE ? "No subcategory" : subName(drill.cat, drill.sub)}` : catIdx[drill.cat].name;
+    const expRows = listKind === "inc" ? [] : inP.filter(inDrill);
+    const incRows = listKind === "exp" || drilled ? [] : cInP;
+    const expSum = expRows.reduce((a, x) => a + x.amount, 0), incSum = incRows.reduce((a, x) => a + x.amount, 0);
+    const lsum = $("lSum"); lsum.textContent = "";
+    if (listKind === "inc" && incRows.length) {
+      const byCat = {}; for (const c of incRows) byCat[c.cat] = (byCat[c.cat] || 0) + c.amount;
+      lsum.textContent = `Added this ${mode}: ${eur(incSum)} · ` + Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${incName(k)} ${eur(v)}`).join(" · ");
+    } else if (listKind === "all" && shared && (expRows.length || incRows.length) && !drilled) lsum.textContent = `Spent ${eur(expSum)} · added ${eur(incSum)}`;
+    else if (expRows.length) lsum.textContent = `${plural(expRows.length, "purchase", "purchases")} · ${eur(expSum)}`;
+    lsum.hidden = !lsum.textContent;
+
+    const rows = [...expRows.map(x => ({ t: "e", x })), ...incRows.map(x => ({ t: "c", x }))].sort((a, b) => b.x.date.localeCompare(a.x.date) || b.x.at - a.x.at);
     const list = $("list"); list.textContent = "";
-    if (!rows.length) list.append(el("div", "empty", shared ? "Add your first purchase above, e.g. “apples 2”." : "Your personal spending shows here. Choose “Mine” when adding."));
+    if (!rows.length) list.append(el("div", "empty",
+      drilled ? "Nothing in this category in this period."
+      : listKind === "inc" ? "No money added in this period. Type “+500” above to add some."
+      : shared ? "Add your first purchase above, e.g. “apples 2”." : "Your personal spending shows here. Choose “Mine” when adding."));
     let curDay = null;
     for (const { t, x } of rows) {
       if (x.date !== curDay) {
         curDay = x.date;
-        const dayTotal = inP.filter(y => y.date === curDay).reduce((a, y) => a + y.amount, 0);
+        const dayTotal = expRows.filter(y => y.date === curDay).reduce((a, y) => a + y.amount, 0);
         const h = el("div", "day"); h.append(el("span", null, dayLabel(curDay)), el("span", "num", dayTotal ? eur(dayTotal) : "")); list.append(h);
       }
       const it = el("button", "item"); it.type = "button";
       const tt = el("div", "t"), cc = el("div", "c"), v = el("div", "v num");
+      let who = x.by;
       if (t === "c") {
-        tt.append(el("div", null, "Contribution")); cc.append(x.by);
+        tt.append(el("div", null, incName(x.cat))); cc.append("Into the pot · " + x.by);
         v.classList.add("plus"); v.textContent = "+" + eur(x.amount);
         it.onclick = () => openContrib(x);
       } else {
         const rr = resolve(x.title), c = catIdx[rr.cat] || catIdx.other;
+        who = x.paidBy;
         tt.append(el("div", null, x.title));
         const dot = el("span", "dot"); dot.style.background = c.color;
-        cc.append(dot, catLabel(rr.cat, rr.sub) + (x.kind === "monthly" ? " · monthly" : "") + (shared ? " · " + x.by : ""));
+        const payer = x.paidBy !== x.by ? ` · paid by ${x.paidBy}, added by ${x.by}` : shared ? " · " + x.by : "";
+        cc.append(dot, catLabel(rr.cat, rr.sub) + (x.kind === "monthly" ? " · monthly" : "") + payer);
         v.textContent = eur(x.amount);
         it.onclick = () => openEdit(x);
       }
-      tt.append(cc); it.append(avatar(x.by), tt, v); list.append(it);
+      tt.append(cc); it.append(avatar(who), tt, v); list.append(it);
     }
   }
+  const setListKind = k => { listKind = k; render(); };
+  $("lAll").onclick = () => setListKind("all");
+  $("lExp").onclick = () => setListKind("exp");
+  $("lInc").onclick = () => setListKind("inc");
+  $("lFiltClear").onclick = () => { drill = { cat: null, sub: null, prod: null }; render(); };
 
   // ================= sheets =================
   let openSheetId = null;
@@ -1075,6 +1176,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     setContribMode(false);
     editing = x; delArmed = false; eScope = x.scope;
     $("eTitle").value = x.title; $("eAmount").value = x.amount; $("eDate").value = x.date;
+    fillPeople($("ePaid"), x.paidBy);
     setSeg($("eShared"), $("eMine"), eScope === "shared");
     const r = resolve(x.title); setPick($("eCat"), $("eSub"), r.cat, r.sub);
     $("eDel").textContent = "Delete"; showMsg("eMsg", ""); updateEditNote();
@@ -1097,7 +1199,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     try {
       await mutate(d => {
         const it = d.items.find(y => y.id === id); if (!it) return d;
-        Object.assign(it, { title: d.products[key] ? d.products[key].name : title, amount, date, scope: eScope });
+        Object.assign(it, { title: d.products[key] ? d.products[key].name : title, amount, date, scope: eScope, paidBy: $("ePaid").value || it.by });
         d.products[key] = { name: (d.products[key] && d.products[key].name) || title, cat: pick.cat, sub: pick.sub };
         return d;
       }, `edited: ${title} ${amount}`);
@@ -1115,21 +1217,23 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   };
   // contributions use the same sheet with only amount and date
   function setContribMode(on) {
-    for (const node of [$("eShared").closest(".field"), $("eCat").closest(".field")]) node.hidden = on;
+    $("eWhoWrap").hidden = on; $("eCatWrap").hidden = on; $("eIncWrap").hidden = !on;
     $("eTitle").readOnly = on;
-    $("shEdit").querySelector("h3").textContent = on ? "Edit contribution" : "Edit purchase";
+    $("shEdit").querySelector("h3").textContent = on ? "Edit income" : "Edit purchase";
   }
   function openContrib(c) {
     setContribMode(true);
     editing = { id: c.id, amount: c.amount, date: c.date, contrib: true }; delArmed = false;
-    $("eTitle").value = `Contribution from ${c.by}`; $("eAmount").value = c.amount; $("eDate").value = c.date;
+    $("eTitle").value = `Into the pot from ${c.by}`; $("eAmount").value = c.amount; $("eDate").value = c.date;
+    fillInc($("eInc"), c.cat);
     $("eDel").textContent = "Delete"; showMsg("eMsg", "");
     openSheet("shEdit");
   }
   async function saveContrib() {
     const amount = round2(parseFloat(String($("eAmount").value).replace(",", "."))), date = $("eDate").value, id = editing.id;
     if (!(amount > 0) || !isDate(date)) return showMsg("eMsg", "Check the amount and date.");
-    try { await mutate(d => { const c = d.contributions.find(y => y.id === id); if (c) Object.assign(c, { amount, date }); return d; }, `edited contribution ${amount}`); closeSheet(); }
+    const cat = $("eInc").value || "other";
+    try { await mutate(d => { const c = d.contributions.find(y => y.id === id); if (c) Object.assign(c, { amount, date, cat }); return d; }, `edited contribution ${amount} ${incName(cat)}`); closeSheet(); }
     catch (err) { showMsg("eMsg", errText(err)); }
   }
 
@@ -1164,13 +1268,22 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   });
 
   // ---- categories editor ----
-  let draft = null;
+  let draft = null, incDraft = null, catKind = "exp";
   function openCats() {
     draft = CATS.map(c => ({ id: c.id, name: c.name, hidden: c.hidden, watch: c.watch, subs: c.subs.map(s => ({ ...s })) }));
-    showMsg("cMsg", ""); drawCats(); openSheet("shCats");
+    incDraft = INC.map(c => ({ ...c }));
+    showMsg("cMsg", ""); setCatKind(listKind === "inc" ? "inc" : "exp"); openSheet("shCats");
   }
+  function setCatKind(k) { catKind = k; setSeg($("cExp"), $("cInc"), k === "exp"); $("newCat").placeholder = k === "inc" ? "New income category" : "New category"; drawCats(); }
+  $("cExp").onclick = () => setCatKind("exp");
+  $("cInc").onclick = () => setCatKind("inc");
   function drawCats() {
     const box = $("catEdit"); box.textContent = "";
+    if (catKind === "inc") {
+      const g = el("div", "cgroup");
+      for (const c of incDraft) g.append(catRow(c, false));
+      box.append(g); return;
+    }
     for (const c of draft) {
       const g = el("div", "cgroup");
       g.append(catRow(c, false));
@@ -1191,12 +1304,19 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     b.onclick = () => { obj.hidden = !obj.hidden; drawCats(); };
     row.append(inp, b); return row;
   }
-  $("addCat").onclick = () => { const v = $("newCat").value.trim(); if (!v) return; draft.splice(draft.length - 1, 0, { id: "c" + uid(), name: v, subs: [] }); $("newCat").value = ""; drawCats(); };
+  $("addCat").onclick = () => {
+    const v = $("newCat").value.trim(); if (!v) return;
+    const list = catKind === "inc" ? incDraft : draft, at = list.findIndex(c => c.id === "other");
+    list.splice(at < 0 ? list.length : at, 0, catKind === "inc" ? { id: "i" + uid(), name: v } : { id: "c" + uid(), name: v, subs: [] });
+    $("newCat").value = ""; drawCats();
+  };
   $("saveCats").onclick = async () => {
     for (const c of draft) { c.name = c.name.trim() || "Unnamed"; for (const s of c.subs) s.name = s.name.trim() || "Unnamed"; }
+    for (const c of incDraft) c.name = c.name.trim() || "Unnamed";
     const out = draft.map(c => ({ id: c.id, name: c.name, ...(c.hidden ? { hidden: true } : {}), ...(c.watch ? { watch: true } : {}),
       subs: c.subs.map(s => ({ id: s.id, name: s.name, ...(s.hidden ? { hidden: true } : {}), ...(s.watch ? { watch: true } : {}) })) }));
-    try { await mutate(d => { d.categories = out; return d; }, "categories updated"); closeSheet(); }
+    const incOut = incDraft.map(c => ({ id: c.id, name: c.name, ...(c.hidden ? { hidden: true } : {}) }));
+    try { await mutate(d => { d.categories = out; d.incomeCategories = incOut; return d; }, "categories updated"); closeSheet(); }
     catch (err) { showMsg("cMsg", errText(err)); }
   };
   $("openCats").onclick = openCats;
@@ -1281,6 +1401,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     });
     $("iDate").value = date || iso(new Date());
     iScope = view === "mine" ? "personal" : "shared"; setSeg($("iShared"), $("iMine"), iScope === "shared");
+    fillPeople($("iPaid"), cfg.name);
     drawReview(); $("iStep1").hidden = true; $("iStep2").hidden = false; showMsg("iMsg2", "");
   };
   function drawReview() {
@@ -1326,14 +1447,14 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     if (!on.length) return showMsg("iMsg2", "Select at least one item.");
     if (on.some(r => !r.product.trim() || !(r.amount > 0))) return showMsg("iMsg2", "Every selected item needs a name and a price above zero.");
     const date = isDate($("iDate").value) ? $("iDate").value : iso(new Date());
-    const by = cfg.name, scope = iScope, now = Date.now();
+    const by = cfg.name, paidBy = $("iPaid").value || by, scope = iScope, now = Date.now();
     $("iSave").disabled = true;
     try {
       await mutate(d => {
         on.forEach((r, i) => {
           const name = cap(r.product.trim()), key = norm(name);
           const title = d.products[key] ? d.products[key].name : name;
-          d.items.push({ id: uid() + i, title, amount: round2(r.amount), date, by, at: now + i, scope, kind: "daily" });
+          d.items.push({ id: uid() + i, title, amount: round2(r.amount), date, by, paidBy, at: now + i, scope, kind: "daily" });
           d.products[key] = { name: title, cat: r.cat, sub: r.sub || null };
         });
         return d;
@@ -1374,15 +1495,15 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       if (scope === "shared" && x.scope !== "shared") continue;
       if (scope === "mine" && !mine) continue;
       const rr = resolve(x.title);
-      rows.push([x.date, x.kind === "monthly" ? "Monthly bill" : "Purchase", x.title, -x.amount, (catIdx[rr.cat] || catIdx.other).name, subName(rr.cat, rr.sub), x.scope === "shared" ? "Shared" : "Personal", x.by, x.at]);
+      rows.push([x.date, x.kind === "monthly" ? "Monthly bill" : "Purchase", x.title, -x.amount, (catIdx[rr.cat] || catIdx.other).name, subName(rr.cat, rr.sub), x.scope === "shared" ? "Shared" : "Personal", x.paidBy, x.by, x.at]);
     }
-    if (scope !== "mine") for (const c of contribs) if (inR(c)) rows.push([c.date, "Contribution", "Contribution", c.amount, "", "", "Shared", c.by, c.at]);
-    rows.sort((p, q) => p[0].localeCompare(q[0]) || p[8] - q[8]);
-    return { r, rows: rows.map(x => x.slice(0, 8)) };
+    if (scope !== "mine") for (const c of contribs) if (inR(c)) rows.push([c.date, "Income", "Into the pot", c.amount, incName(c.cat), "", "Shared", c.by, c.by, c.at]);
+    rows.sort((p, q) => p[0].localeCompare(q[0]) || p[9] - q[9]);
+    return { r, rows: rows.map(x => x.slice(0, 9)) };
   }
   function xNote() {
     const res = xRows();
-    $("xNote").textContent = res ? `${plural(res.rows.length, "row", "rows")}. Spending is negative, contributions positive. Opens in Excel with a double click.` : "Pick both months.";
+    $("xNote").textContent = res ? `${plural(res.rows.length, "row", "rows")}. Spending is negative, income positive. Opens in Excel with a double click.` : "Pick both months.";
   }
   $("xFrom").onchange = xNote; $("xTo").onchange = xNote; $("xScope").onchange = xNote;
   $("openExport").onclick = () => { const t = today0(); drawPresets(); if (!$("xFrom").value) { $("xFrom").value = ym(t); $("xTo").value = ym(t); } $("xScope").value = view === "mine" ? "mine" : "shared"; showMsg("xMsg", ""); xNote(); openSheet("shExport"); };
@@ -1391,7 +1512,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     if (!res) return showMsg("xMsg", "Pick both months.");
     // Excel in European locales: semicolon separator, decimal comma, UTF-8 BOM
     const cell = v => { if (typeof v === "number") return v.toFixed(2).replace(".", ","); const s = String(v); return /[;"\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
-    const head = ["Date", "Type", "Product", "Amount (EUR)", "Category", "Subcategory", "Paid from", "Added by"];
+    const head = ["Date", "Type", "Product", "Amount (EUR)", "Category", "Subcategory", "Paid from", "Paid by", "Added by"];
     const csv = "﻿" + [head, ...res.rows].map(r => r.map(cell).join(";")).join("\r\n") + "\r\n";
     const name = `budget_${$("xScope").value}_${res.r.a}${res.r.a !== res.r.b ? "_to_" + res.r.b : ""}.csv`;
     const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
@@ -1408,8 +1529,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   }
   async function refresh() {
     if (!cfg || busy || openSheetId || document.hidden) return;
-    try { const r = await readRemote(); setDoc(r.doc); lastSync = Date.now(); setStatus(); render(); }
+    try { const r = await readRemote(); setDoc(r.doc); lastSync = Date.now(); setStatus(); render(); registerMe(); }
     catch (e) { setStatus(e.status === 401 ? "Token rejected" : "Can't reach GitHub"); }
+  }
+  // write this person's name into the file once, so the partner can pick it in "Paid by"
+  let registering = false;
+  async function registerMe() {
+    if (!cfg || registering || people.includes(cfg.name)) return;
+    registering = true;
+    try { await mutate(d => { if (!d.people.includes(cfg.name)) d.people.push(cfg.name); return d; }, `joined: ${cfg.name}`); } catch {}
+    registering = false;
   }
   setInterval(refresh, 30000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) refresh(); });
