@@ -95,6 +95,15 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .kpi .val.neg { color: var(--danger) }
 .kpi .note { font-size: .78rem }
 .week { grid-column: 1 / -1 }
+.kpis { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px }
+.kpis .kpi { padding: 10px; border-radius: 14px; gap: 2px }
+.kpis .kpi .lbl { font-size: .72rem }
+.kpis .kpi .val { font-size: clamp(.95rem, 4.2vw, 1.3rem) }
+.kpis .kpi .note { font-size: .72rem; line-height: 1.3 }
+.kpis .meter { height: 6px; margin: 4px 0 2px }
+.kpis .note.neg { color: var(--danger); font-weight: 700 }
+.weeks { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center }
+.weeks .chip[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent) }
 .meter { height: 10px; background: var(--line); border-radius: 5px; overflow: hidden; margin: 8px 0 4px }
 .meter span { display: block; height: 100%; background: var(--accent); border-radius: 5px }
 .meter.over span { background: var(--danger) }
@@ -257,6 +266,16 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       <button type="button" id="vMine" aria-pressed="false">Mine</button>
     </div>
 
+    <!-- period: a month, optionally narrowed to one of its weeks (tap the week again for the whole month) -->
+    <section class="period" id="periodSec">
+      <div class="nav">
+        <button class="icon" type="button" id="prev" aria-label="Previous month">‹</button>
+        <div class="plabel" id="plabel"></div>
+        <button class="icon" type="button" id="next" aria-label="Next month">›</button>
+      </div>
+      <div class="weeks" id="weeks" role="group" aria-label="Week"></div>
+    </section>
+
     <form class="add" id="addForm" autocomplete="off">
       <div class="add-row">
         <input type="text" id="q" placeholder="apples 2" aria-label="Item and price, e.g. apples 2. To add money: +500">
@@ -286,20 +305,32 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       <button class="btn ghost small" type="button" id="openCats">Categories</button>
     </div>
 
-    <!-- shared budget -->
-    <section id="budgetSec" class="money">
-      <div class="kpi week">
-        <span class="lbl">In the pot</span>
-        <span class="val num" id="balance">€0</span>
-        <span class="note" id="balanceNote"></span>
+    <!-- pot, plan for the selected week or month, spent in it: one row -->
+    <section>
+      <div class="kpis">
+        <div class="kpi" id="potK">
+          <span class="lbl">In the pot</span>
+          <span class="val num" id="balance">€0</span>
+          <span class="note" id="balanceNote"></span>
+        </div>
+        <div class="kpi" id="planK">
+          <span class="lbl" id="planLbl">Week plan</span>
+          <span class="val num" id="wLimit">€0</span>
+          <div class="meter" id="wMeter"><span id="wFill" style="width:0"></span></div>
+          <span class="note" id="wLeft"></span>
+        </div>
+        <div class="kpi" id="spentK">
+          <span class="lbl" id="spentLbl">Spent</span>
+          <span class="val num" id="total">€0</span>
+          <span class="note" id="totalSub"></span>
+        </div>
       </div>
-      <div class="kpi week">
-        <span class="lbl">This week's plan</span>
-        <span class="val num" id="wLimit">€0</span>
-        <div class="meter" id="wMeter"><span id="wFill" style="width:0"></span></div>
-        <div class="wline"><span id="wSpent"></span><span class="left" id="wLeft"></span></div>
-        <div class="hintbox" id="wHint"></div>
-      </div>
+      <div class="hintbox" id="wHint" hidden></div>
+    </section>
+
+    <section id="peopleSec">
+      <h2>Who put in, who spent</h2>
+      <div class="people" id="people"></div>
     </section>
 
     <section id="billsSec">
@@ -314,27 +345,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       </div>
     </section>
 
-    <section class="period">
-      <h2 id="periodTitle" style="margin:0">Shared spending</h2>
-      <div class="seg" role="group" aria-label="Period">
-        <button type="button" id="mWeek" aria-pressed="true">Week</button>
-        <button type="button" id="mMonth" aria-pressed="false">Month</button>
-      </div>
-      <div class="nav">
-        <button class="icon" type="button" id="prev" aria-label="Previous period">‹</button>
-        <div class="plabel" id="plabel"></div>
-        <button class="icon" type="button" id="next" aria-label="Next period">›</button>
-      </div>
-      <div>
-        <div class="total num" id="total">€0</div>
-        <div class="sub" id="totalSub"></div>
-      </div>
-    </section>
-
-    <section id="peopleSec">
-      <h2>Who put in, who spent</h2>
-      <div class="people" id="people"></div>
-    </section>
 
     <section>
       <h2 id="chartTitle">Where it goes</h2>
@@ -641,7 +651,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   let items = [], contribs = [], fixed = [], products = {}, customCats = null, customInc = null, people = [];
   // filters above the chart, applied to the chart and the list
   let view = "shared", addScope = "shared", listKind = "exp", personF = "", showHousing = false, incDrill = null;
-  let mode = "week", offset = 0;
+  let offset = 0, weekIdx = null;   // month offset; selected week in that month (null = whole month)
   let drill = { cat: null, sub: null, prod: null };
   let catTouched = false, billsEditing = false;
   let lastSync = 0, busy = false;
@@ -735,22 +745,32 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
   const MON = MONTHS.map(m => m.slice(0, 3));
   const DOW = ["Sun","Mon","Tue","Wed","Thu","Fri","Sat"];
-  function range(off = offset) {
-    const now = today0();
-    if (mode === "week") { const start = addDays(weekStart(now), off * 7); return { start, end: addDays(start, 6) }; }
-    const start = new Date(now.getFullYear(), now.getMonth() + off, 1);
-    return { start, end: new Date(start.getFullYear(), start.getMonth() + 1, 0) };
+  // period = a month (offset from this one), optionally narrowed to one of its Sunday–Saturday weeks
+  const monthRange = (off = offset) => { const n = today0(), start = new Date(n.getFullYear(), n.getMonth() + off, 1); return { start, end: new Date(start.getFullYear(), start.getMonth() + 1, 0) }; };
+  function monthWeeks(off = offset) {
+    const m = monthRange(off), out = [];
+    for (let s = weekStart(m.start); s <= m.end; s = addDays(s, 7)) {
+      const e = addDays(s, 6);
+      out.push({ start: s < m.start ? m.start : s, end: e > m.end ? m.end : e });
+    }
+    return out;
   }
-  // previous period; when the current one is still running, compare the same number of days
+  const currentWeekIdx = () => monthWeeks(0).findIndex(w => today0() >= w.start && today0() <= w.end);
+  function range() {
+    const ws = monthWeeks();
+    return weekIdx != null && ws[weekIdx] ? { ...ws[weekIdx], week: true } : { ...monthRange(), week: false };
+  }
+  // previous period: the month before, or the days right before the week; a running period is compared day for day
   function prevRange(r) {
-    const p = range(offset - 1), t = today0();
+    const t = today0();
+    let p;
+    if (r.week) { const len = dayDiff(r.start, r.end) + 1; p = { start: addDays(r.start, -len), end: addDays(r.start, -1) }; }
+    else p = monthRange(offset - 1);
     if (t >= r.start && t <= r.end) { const end = addDays(p.start, dayDiff(r.start, t)); return { start: p.start, end: end < p.end ? end : p.end, partial: true }; }
     return p;
   }
-  function periodLabel({ start, end }) {
-    if (mode === "month") return `${MONTHS[start.getMonth()]} ${start.getFullYear()}`;
-    return start.getMonth() === end.getMonth() ? `${start.getDate()}–${end.getDate()} ${MON[end.getMonth()]}` : `${start.getDate()} ${MON[start.getMonth()]} – ${end.getDate()} ${MON[end.getMonth()]}`;
-  }
+  const weekLabel = ({ start, end }) => start.getMonth() === end.getMonth() ? `${start.getDate()}–${end.getDate()} ${MON[end.getMonth()]}` : `${start.getDate()} ${MON[start.getMonth()]} – ${end.getDate()} ${MON[end.getMonth()]}`;
+  const periodWord = r => r.week ? "week" : "month";
   function dayLabel(s) {
     const diff = dayDiff(parseIso(s), today0());
     if (diff === 0) return "Today";
@@ -814,8 +834,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     const weEff = new Date(Math.min(addDays(weekStart(t), 6), mEnd));
     const spentWeek = shared.filter(x => x.kind === "daily" && x.date >= iso(ws) && x.date <= iso(weEff)).reduce((a, x) => a + x.amount, 0);
     const freeFromWeekStart = balance + spentWeek - unpaid;
+    // all the money there is for this month: what's in the pot now plus everything already spent this month
+    const spentMonth = shared.filter(x => x.date >= mS && x.date <= mE).reduce((a, x) => a + x.amount, 0);
     const daysLeft = dayDiff(ws, mEnd) + 1, daysThisWeek = dayDiff(ws, weEff) + 1;
-    return { balance, contribMonth, paidThisMonth, fixedTotal, unpaid, spentWeek, freeFromWeekStart,
+    return { balance, contribMonth, paidThisMonth, fixedTotal, unpaid, spentWeek, freeFromWeekStart, spentMonth, monthMoney: balance + spentMonth,
       weekLimit: Math.max(0, freeFromWeekStart) * daysThisWeek / daysLeft, weeksLeft: daysLeft / 7, freeNow: balance - unpaid,
       daysToEnd: dayDiff(t, mEnd) + 1, monthIdx: t.getMonth() };
   }
@@ -887,11 +909,21 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   function setView(v) { view = v; if (v === "mine") { listKind = "exp"; personF = ""; } setSeg($("vShared"), $("vMine"), v === "shared"); setAddScope(v === "mine" ? "personal" : "shared"); render(); }
   $("vShared").onclick = () => setView("shared");
   $("vMine").onclick = () => setView("mine");
-  function setMode(m) { mode = m; offset = 0; setSeg($("mWeek"), $("mMonth"), m === "week"); render(); }
-  $("mWeek").onclick = () => setMode("week");
-  $("mMonth").onclick = () => setMode("month");
-  $("prev").onclick = () => { offset--; render(); };
-  $("next").onclick = () => { if (offset < 0) { offset++; render(); } };
+  // changing month: this month opens on the current week, other months on the whole month
+  const setMonth = off => { offset = off; weekIdx = off === 0 ? currentWeekIdx() : null; render(); };
+  $("prev").onclick = () => setMonth(offset - 1);
+  $("next").onclick = () => { if (offset < 0) setMonth(offset + 1); };
+  function renderWeeks() {
+    const box = $("weeks"); box.textContent = "";
+    const t = today0();
+    monthWeeks().forEach((w, i) => {
+      if (w.start > t) return;   // no future weeks
+      const b = el("button", "chip", weekLabel(w)); b.type = "button";
+      b.setAttribute("aria-pressed", String(weekIdx === i));
+      b.onclick = () => { weekIdx = weekIdx === i ? null : i; render(); };
+      box.append(b);
+    });
+  }
 
   // ================= monthly bills =================
   $("billsEdit").onclick = () => { billsEditing = !billsEditing; render(); if (billsEditing) $("billQ").focus(); };
@@ -957,21 +989,31 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     return el("span", "delta " + (pct > 0 ? "up" : "down"), (pct > 0 ? "+" : "−") + Math.abs(pct) + "%");
   }
 
-  function renderBudget(B) {
+  function renderBudget(B, r) {
     $("balance").textContent = eur(B.balance); $("balance").classList.toggle("neg", B.balance < 0);
-    $("balanceNote").textContent = !contribs.length ? "Add money: type “+500”"
-      : `${eur(B.contribMonth)} added in ${MONTHS[B.monthIdx]}` + (B.unpaid > 0 ? ` · ${eur(B.unpaid)} of it set aside for unpaid bills, ${eur(B.freeNow)} free` : "");
-    $("wLimit").textContent = eur(B.weekLimit);
-    const left = B.weekLimit - B.spentWeek;
-    const pct = B.weekLimit > 0 ? Math.min(100, B.spentWeek / B.weekLimit * 100) : (B.spentWeek > 0 ? 100 : 0);
+    $("balanceNote").textContent = !contribs.length ? "Type “+500” to add"
+      : B.unpaid > 0 ? `${eur(B.freeNow)} free after unpaid bills` : `+${eur(B.contribMonth)} in ${MON[B.monthIdx]}`;
+    // the plan exists only for the running week or month
+    const t = today0(), current = t >= r.start && t <= r.end;
+    $("planK").hidden = !current;
+    let plan, used, left;
+    if (r.week) {   // everyday spending: (pot − unpaid bills) spread over the weeks left
+      plan = B.weekLimit; used = B.spentWeek; left = plan - used;
+      $("planLbl").textContent = "Week plan";
+      $("wLeft").textContent = left >= 0 ? `${eur(left)} left` : `${eur(-left)} over`;
+    } else {        // all the money for the month, bills included
+      plan = B.monthMoney; used = B.spentMonth; left = plan - used;
+      $("planLbl").textContent = "Month plan";
+      $("wLeft").textContent = `${eur(used)} used`;
+    }
+    $("wLimit").textContent = eur(plan);
+    const pct = plan > 0 ? Math.min(100, used / plan * 100) : (used > 0 ? 100 : 0);
     $("wFill").style.width = pct + "%";
     $("wMeter").classList.toggle("over", left < 0); $("wMeter").classList.toggle("near", left >= 0 && pct >= 80);
-    $("wSpent").textContent = `spent ${eur(B.spentWeek)}`;
-    $("wLeft").textContent = left >= 0 ? `${eur(left)} left` : `${eur(-left)} over`; $("wLeft").classList.toggle("neg", left < 0);
-    const wl = Math.round(B.weeksLeft * 10) / 10;
-    $("wHint").textContent = !contribs.length ? "The plan appears once money is added to the shared pot."
-      : B.freeFromWeekStart <= 0 ? "Nothing left for everyday spending: the monthly bills take it all. Add money or remove a bill."
-      : `(in the pot − unpaid monthly bills) ÷ ${wl} weeks left this month. Spend less this week and the next weeks get more.`;
+    $("wLeft").classList.toggle("neg", left < 0);
+    const hint = !current ? "" : !contribs.length ? "The plan appears once money is added to the shared pot."
+      : r.week && B.freeFromWeekStart <= 0 ? "Nothing left for everyday spending: the monthly bills take it all." : "";
+    $("wHint").hidden = !hint; $("wHint").textContent = hint;
   }
 
   function renderBills(B) {
@@ -1126,28 +1168,30 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
   function render() {
     const shared = view === "shared";
-    $("budgetSec").hidden = !shared; $("billsSec").hidden = !shared; $("peopleSec").hidden = !shared;
-    if (shared) { const B = budget(); renderBudget(B); renderBills(B); }
-    $("periodTitle").textContent = shared ? "Shared spending" : "My personal spending";
+    const r = range(), s = iso(r.start), e = iso(r.end), pr = prevRange(r), ps = iso(pr.start), pe = iso(pr.end);
+    const mr = monthRange();
+    $("plabel").textContent = `${MONTHS[mr.start.getMonth()]} ${mr.start.getFullYear()}`;
+    $("next").disabled = offset >= 0;
+    renderWeeks();
+
+    $("potK").hidden = !shared; $("billsSec").hidden = !shared; $("peopleSec").hidden = !shared;
+    if (shared) { const B = budget(); renderBudget(B, r); renderBills(B); } else { $("planK").hidden = true; $("wHint").hidden = true; }
     $("listTitle").textContent = !shared ? "My purchases" : listKind === "inc" ? "Income" : "Purchases";
     if (document.activeElement !== $("aPaid")) fillPeople($("aPaid"), $("aPaid").value || cfg.name);
 
-    const r = range(), s = iso(r.start), e = iso(r.end), pr = prevRange(r), ps = iso(pr.start), pe = iso(pr.end);
-    $("plabel").textContent = periodLabel(r);
-    $("next").disabled = offset >= 0;
     const pool = shared ? items.filter(x => x.scope === "shared") : items.filter(x => x.scope === "personal" && x.by === cfg.name);
     const inP = pool.filter(x => x.date >= s && x.date <= e), prevP = pool.filter(x => x.date >= ps && x.date <= pe);
-    const total = inP.reduce((a, x) => a + x.amount, 0), prevTotal = prevP.reduce((a, x) => a + x.amount, 0);
+    const total = inP.reduce((a, x) => a + x.amount, 0);
+    $("spentLbl").textContent = r.week ? `Spent ${weekLabel(r)}` : `Spent in ${MON[r.start.getMonth()]}`;
     $("total").textContent = eur(total);
-    const days = dayDiff(r.start, new Date(Math.min(r.end, today0()))) + 1;
     const daily = inP.filter(x => x.kind === "daily").reduce((a, x) => a + x.amount, 0);
     const sub = $("totalSub"); sub.textContent = "";
     if (inP.length) {
-      sub.append(`${plural(inP.length, "purchase", "purchases")}` + (total - daily > 0 ? ` · ${eur(total - daily)} of it monthly bills` : "") + (days > 0 ? ` · ${eur(daily / days)} a day on average` : ""));
       // compare everyday spending only: monthly bills would swamp the difference
       const prevDaily = prevP.filter(x => x.kind === "daily").reduce((a, x) => a + x.amount, 0);
-      if (prevDaily > 0) sub.append(el("br"), `Everyday spending vs ${pr.partial ? "same days " : ""}last ${mode}: `, deltaEl(daily, prevDaily), ` (${eur(daily)} vs ${eur(prevDaily)})`);
-    } else sub.textContent = "Nothing in this period yet";
+      if (prevDaily > 0) { const d = deltaEl(daily, prevDaily); d.title = `Everyday spending ${eur(daily)} vs ${eur(prevDaily)}${pr.partial ? " on the same days" : ""}`; sub.append(d, ` vs last ${periodWord(r)}`); }
+      if (total - daily > 0) { if (sub.childNodes.length) sub.append(el("br")); sub.append(`${eur(total - daily)} bills`); }
+    } else sub.textContent = "Nothing yet";
 
     // filters above the chart: Expenses/Income, person, Housing; they apply to the chart and the list
     const cInP = shared ? contribs.filter(x => x.date >= s && x.date <= e) : [];
@@ -1183,7 +1227,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       for (const n of names) {
         const card = el("div", "person"), d = el("div");
         const l1 = el("div", "l", "put in overall "); l1.append(el("b", "num", eur(put[n])));
-        const l2 = el("div", "l", `spent this ${mode} `); l2.append(el("b", "num", eur(spentBy[n])));
+        const l2 = el("div", "l", r.week ? `spent ${weekLabel(r)} ` : `spent in ${MON[r.start.getMonth()]} `); l2.append(el("b", "num", eur(spentBy[n])));
         d.append(el("div", "n", n + (n === cfg.name ? " (you)" : "")), l1, l2); card.append(avatar(n), d); ppl.append(card);
       }
     }
@@ -1650,6 +1694,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     $("sSave").disabled = false; $("sSave").textContent = "Connect";
   });
 
+  weekIdx = currentWeekIdx();
   if (cfg) openApp(); else openSetup();
 })();
 </script>
