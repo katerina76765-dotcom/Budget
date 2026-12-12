@@ -160,7 +160,6 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .person .n { font-size: .85rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .person .l { font-size: .8rem; color: var(--muted) }
 .person .l b { color: var(--fg) }
-.settle { margin-top: 10px; font-size: .9rem; background: var(--accent-soft); border-radius: 10px; padding: 10px 12px }
 
 .list { display: flex; flex-direction: column }
 .day { font-size: .78rem; font-weight: 700; color: var(--muted); padding: 14px 0 6px; display: flex; justify-content: space-between }
@@ -178,6 +177,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 .filt { display: flex; justify-content: space-between; align-items: center; gap: 10px; font-size: .85rem; background: var(--accent-soft); border-radius: 10px; padding: 8px 12px }
 .filt b { overflow-wrap: anywhere }
 .date-row select { width: auto; padding: 7px 30px 7px 10px }
+.fbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 10px }
+.fbar select { width: auto; padding: 6px 30px 6px 10px; font-size: .85rem }
+.chip[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent) }
 
 /* sheets */
 .scrim { position: fixed; inset: 0; background: var(--scrim); z-index: 20; display: flex; align-items: flex-end; justify-content: center }
@@ -286,15 +288,10 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
     <!-- shared budget -->
     <section id="budgetSec" class="money">
-      <div class="kpi">
+      <div class="kpi week">
         <span class="lbl">In the pot</span>
         <span class="val num" id="balance">€0</span>
         <span class="note" id="balanceNote"></span>
-      </div>
-      <div class="kpi">
-        <span class="lbl">Free until month end</span>
-        <span class="val num" id="free">€0</span>
-        <span class="note" id="freeNote"></span>
       </div>
       <div class="kpi week">
         <span class="lbl">This week's plan</span>
@@ -334,8 +331,21 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       </div>
     </section>
 
+    <section id="peopleSec">
+      <h2>Who put in, who spent</h2>
+      <div class="people" id="people"></div>
+    </section>
+
     <section>
-      <h2>Where it goes</h2>
+      <h2 id="chartTitle">Where it goes</h2>
+      <div class="fbar">
+        <div class="seg mini" role="group" aria-label="Show">
+          <button type="button" id="kExp" aria-pressed="true">Expenses</button>
+          <button type="button" id="kInc" aria-pressed="false">Income</button>
+        </div>
+        <select id="fPerson" aria-label="Whose"></select>
+        <button class="chip" type="button" id="fHousing" aria-pressed="false">Housing hidden</button>
+      </div>
       <div class="card">
         <div class="crumbs" id="crumbs"></div>
         <div class="chart" id="chart">
@@ -349,20 +359,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       </div>
     </section>
 
-    <section id="peopleSec">
-      <h2>Who put in, who spent</h2>
-      <div class="people" id="people"></div>
-      <div class="settle" id="settle" hidden></div>
-    </section>
-
     <section>
       <h2 id="listTitle">Purchases</h2>
       <div class="listbar">
-        <div class="seg mini" id="lSeg" role="group" aria-label="Show">
-          <button type="button" id="lAll" aria-pressed="true">All</button>
-          <button type="button" id="lExp" aria-pressed="false">Expenses</button>
-          <button type="button" id="lInc" aria-pressed="false">Income</button>
-        </div>
         <div class="filt" id="lFilt" hidden><span>Only <b id="lFiltName"></b></span><button class="link" type="button" id="lFiltClear">Show all</button></div>
         <div class="note" id="lSum"></div>
       </div>
@@ -457,6 +456,22 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       </div>
     </div>
   </div>
+
+  <!-- monthly bill: pay with the real amount, or edit the bill -->
+  <form class="sheet" id="shBill" hidden autocomplete="off">
+    <div class="sheet-head"><h3 id="bTitle">Pay bill</h3><button class="icon" type="button" data-close aria-label="Close">✕</button></div>
+    <label class="field" for="bName" id="bNameWrap">Name<input type="text" id="bName"></label>
+    <div class="two">
+      <label class="field" for="bAmount"><span id="bAmountLbl">Amount, €</span><input type="number" id="bAmount" step="0.01" min="0.01" inputmode="decimal"></label>
+      <label class="field" for="bDate" id="bDateWrap">Date<input type="date" id="bDate"></label>
+    </div>
+    <div class="note" id="bNote"></div>
+    <div class="msg" id="bMsg" hidden></div>
+    <div class="btns">
+      <button class="btn grow" type="submit" id="bSave">Pay</button>
+      <button class="btn danger" type="button" id="bDel">Remove bill</button>
+    </div>
+  </form>
 
   <!-- export -->
   <div class="sheet" id="shExport" hidden>
@@ -624,7 +639,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
   // ================= state =================
   let items = [], contribs = [], fixed = [], products = {}, customCats = null, customInc = null, people = [];
-  let view = "shared", addScope = "shared", listKind = "all";
+  // filters above the chart, applied to the chart and the list
+  let view = "shared", addScope = "shared", listKind = "exp", personF = "", showHousing = false, incDrill = null;
   let mode = "week", offset = 0;
   let drill = { cat: null, sub: null, prod: null };
   let catTouched = false, billsEditing = false;
@@ -712,7 +728,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   const iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
   const parseIso = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
   const today0 = () => { const t = new Date(); t.setHours(0, 0, 0, 0); return t; };
-  const weekStart = d => { const s = new Date(d); s.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return s; };
+  // weeks run Sunday to Saturday: Sunday is the big shopping day
+  const weekStart = d => { const s = new Date(d); s.setDate(d.getDate() - d.getDay()); return s; };
   const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
   const dayDiff = (a, b) => Math.round((b - a) / 864e5);
   const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
@@ -867,7 +884,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   });
 
   // ================= views & period =================
-  function setView(v) { view = v; listKind = v === "shared" ? "all" : "exp"; setSeg($("vShared"), $("vMine"), v === "shared"); setAddScope(v === "mine" ? "personal" : "shared"); render(); }
+  function setView(v) { view = v; if (v === "mine") { listKind = "exp"; personF = ""; } setSeg($("vShared"), $("vMine"), v === "shared"); setAddScope(v === "mine" ? "personal" : "shared"); render(); }
   $("vShared").onclick = () => setView("shared");
   $("vMine").onclick = () => setView("mine");
   function setMode(m) { mode = m; offset = 0; setSeg($("mWeek"), $("mMonth"), m === "week"); render(); }
@@ -886,16 +903,45 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     try { await mutate(d => { d.fixed.push(rec); return d; }, `monthly bill: ${rec.name} ${rec.amount}`); $("billQ").value = ""; showMsg("msg", ""); }
     catch (err) { showMsg("msg", errText(err)); }
   });
-  async function payBill(f) {
-    const key = norm(f.name), r = resolve(f.name);
-    const rec = { id: uid(), title: f.name, amount: f.amount, date: iso(new Date()), by: cfg.name, paidBy: cfg.name, at: Date.now(), scope: "shared", kind: "monthly", tpl: f.id };
-    try { await mutate(d => { d.items.push(rec); if (!d.products[key]) d.products[key] = { name: f.name, cat: r.cat === "other" ? "housing" : r.cat, sub: r.cat === "other" ? null : r.sub }; return d; }, `paid: ${f.name} ${f.amount} (${cfg.name})`); showMsg("msg", ""); }
-    catch (err) { showMsg("msg", errText(err)); }
+  // one sheet for both: "pay" asks for this month's real amount, "edit" changes the bill itself
+  let billMode = null, billF = null, billDelArmed = false;
+  function openBill(f, m) {
+    billMode = m; billF = f; billDelArmed = false;
+    const pay = m === "pay";
+    $("bTitle").textContent = pay ? `Pay ${f.name}` : "Edit bill";
+    $("bNameWrap").hidden = pay; $("bDateWrap").hidden = !pay; $("bDel").hidden = pay;
+    $("bAmountLbl").textContent = pay ? "Amount this month, €" : "Usual amount, €";
+    $("bName").value = f.name; $("bAmount").value = f.amount; $("bDate").value = iso(new Date());
+    $("bSave").textContent = pay ? "Pay" : "Save"; $("bDel").textContent = "Remove bill";
+    const last = items.filter(x => x.tpl === f.id).sort((a, b) => b.date.localeCompare(a.date))[0];
+    $("bNote").textContent = pay
+      ? `Type what the bill actually says. Usual amount ${eur(f.amount)}` + (last ? `, last time ${eur(last.amount)}.` : ".")
+      : "The usual amount is set aside from the pot until the bill is paid. For bills that change every month (electricity, water), put a typical amount here and the real one when you pay.";
+    showMsg("bMsg", ""); openSheet("shBill");
   }
-  async function removeBill(f) {
-    try { await mutate(d => { d.fixed = d.fixed.filter(x => x.id !== f.id); return d; }, `removed monthly bill: ${f.name}`); showMsg("msg", ""); }
-    catch (err) { showMsg("msg", errText(err)); }
-  }
+  $("shBill").addEventListener("submit", async e => {
+    e.preventDefault();
+    const f = billF, amount = round2(parseFloat(String($("bAmount").value).replace(",", ".")));
+    if (!(amount > 0)) return showMsg("bMsg", "Type an amount above zero.");
+    try {
+      if (billMode === "pay") {
+        const date = isDate($("bDate").value) ? $("bDate").value : iso(new Date());
+        const key = norm(f.name), r = resolve(f.name);
+        const rec = { id: uid(), title: f.name, amount, date, by: cfg.name, paidBy: cfg.name, at: Date.now(), scope: "shared", kind: "monthly", tpl: f.id };
+        await mutate(d => { d.items.push(rec); if (!d.products[key]) d.products[key] = { name: f.name, cat: r.cat === "other" ? "housing" : r.cat, sub: r.cat === "other" ? null : r.sub }; return d; }, `paid: ${f.name} ${amount} (${cfg.name})`);
+      } else {
+        const name = cap($("bName").value.trim()); if (!name) return showMsg("bMsg", "Type a name.");
+        await mutate(d => { const x = d.fixed.find(y => y.id === f.id); if (x) Object.assign(x, { name, amount }); return d; }, `monthly bill: ${name} ${amount}`);
+      }
+      closeSheet();
+    } catch (err) { showMsg("bMsg", errText(err)); }
+  });
+  $("bDel").onclick = async () => {
+    if (!billDelArmed) { billDelArmed = true; $("bDel").textContent = "Tap again to remove"; return; }
+    const f = billF;
+    try { await mutate(d => { d.fixed = d.fixed.filter(x => x.id !== f.id); return d; }, `removed monthly bill: ${f.name}`); closeSheet(); }
+    catch (err) { showMsg("bMsg", errText(err)); }
+  };
 
   // ================= render =================
   function avatar(name) {
@@ -913,9 +959,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
 
   function renderBudget(B) {
     $("balance").textContent = eur(B.balance); $("balance").classList.toggle("neg", B.balance < 0);
-    $("balanceNote").textContent = contribs.length ? `${eur(B.contribMonth)} added in ${MONTHS[B.monthIdx]}` : "Add money: type “+500”";
-    $("free").textContent = eur(B.freeNow); $("free").classList.toggle("neg", B.freeNow < 0);
-    $("freeNote").textContent = B.unpaid > 0 ? `after monthly bills (${eur(B.unpaid)} still to pay)` : fixed.length ? "all monthly bills paid" : `${plural(B.daysToEnd, "day", "days")} to month end`;
+    $("balanceNote").textContent = !contribs.length ? "Add money: type “+500”"
+      : `${eur(B.contribMonth)} added in ${MONTHS[B.monthIdx]}` + (B.unpaid > 0 ? ` · ${eur(B.unpaid)} of it set aside for unpaid bills, ${eur(B.freeNow)} free` : "");
     $("wLimit").textContent = eur(B.weekLimit);
     const left = B.weekLimit - B.spentWeek;
     const pct = B.weekLimit > 0 ? Math.min(100, B.spentWeek / B.weekLimit * 100) : (B.spentWeek > 0 ? 100 : 0);
@@ -940,9 +985,9 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       if (paid) { const dd = parseIso(paid.date); nm.append(el("div", "paid", `✓ paid ${dd.getDate()} ${MON[dd.getMonth()]} · ${paid.by}`)); }
       const amt = el("div", "amt num", eur(paid ? paid.amount : f.amount));
       let act;
-      if (billsEditing) { act = el("button", "btn small danger", "Remove"); act.type = "button"; act.onclick = () => removeBill(f); }
-      else if (!paid) { act = el("button", "btn small ghost", "Pay"); act.type = "button"; act.onclick = () => payBill(f); }
-      else act = el("span");
+      // Edit mode: change the bill. Unpaid: pay with the real amount. Paid: fix the payment.
+      act = el("button", "btn small ghost", billsEditing ? "Edit" : paid ? "Change" : "Pay"); act.type = "button";
+      act.onclick = () => billsEditing ? openBill(f, "edit") : paid ? openEdit(paid) : openBill(f, "pay");
       row.append(nm, amt, act); box.append(row);
     }
     if (!fixed.length) { const em = el("div", "empty", "Rent, utilities, internet, subscriptions. Tap “Edit” to add them."); em.style.paddingTop = "0"; box.append(em); }
@@ -964,7 +1009,30 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     if (drill.prod && norm(x.title) !== drill.prod) return false;
     return true;
   }
-  function renderChart(inP, prevP) {
+  const go = gr => { if (gr.goInc) incDrill = gr.goInc; else drill = gr.go; render(); };
+  // income: one level, by income category
+  function incomeGroups(cIn, cPrev) {
+    const g = {}, pg = {};
+    for (const c of cIn) { (g[c.cat] = g[c.cat] || { amt: 0, n: 0 }); g[c.cat].amt += c.amount; g[c.cat].n++; }
+    for (const c of cPrev) pg[c.cat] = (pg[c.cat] || 0) + c.amount;
+    return Object.keys(g).map(k => ({ k, ...g[k], prev: pg[k] || 0 })).sort((a, b) => b.amt - a.amt)
+      .map((gr, i) => ({ ...gr, name: incName(gr.k), color: `var(--c${(i % 12) + 1})`, goInc: gr.k }));
+  }
+  function renderChart(inP, prevP, cIn, cPrev) {
+    const cr = $("crumbs"); cr.textContent = "";
+    const crumb = (label, onGo, last) => {
+      if (cr.childNodes.length) cr.append(el("span", "sep", "›"));
+      if (last) cr.append(el("span", "here", label));
+      else { const b = el("button", null, label); b.type = "button"; b.onclick = () => { onGo(); render(); }; cr.append(b); }
+    };
+    if (listKind === "inc") {
+      if (incDrill && !cIn.some(c => c.cat === incDrill)) incDrill = null;
+      crumb("All income", () => { incDrill = null; }, !incDrill);
+      if (incDrill) crumb(incName(incDrill), () => {}, true);
+      const groups = incomeGroups(cIn, cPrev);
+      $("prodbar").hidden = true;
+      return drawChart(groups, cIn.reduce((a, c) => a + c.amount, 0), 0, "added", "No money added in this period.");
+    }
     // fix a drill path that no longer exists
     if (drill.cat && !catIdx[drill.cat]) drill = { cat: null, sub: null, prod: null };
     if (drill.prod) { const r = resolve(drill.prod); drill = { cat: r.cat, sub: catIdx[r.cat].subs.length ? (r.sub || NONE) : null, prod: drill.prod }; }
@@ -972,21 +1040,14 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     const level = !drill.cat ? 0 : drill.prod ? 3 : (hasSubs && drill.sub == null) ? 1 : 2;
 
     // crumbs
-    const cr = $("crumbs"); cr.textContent = "";
-    const crumb = (label, target, last) => {
-      if (cr.childNodes.length) cr.append(el("span", "sep", "›"));
-      if (last) cr.append(el("span", "here", label));
-      else { const b = el("button", null, label); b.type = "button"; b.onclick = () => { drill = target; render(); }; cr.append(b); }
-    };
-    crumb("All categories", { cat: null, sub: null, prod: null }, level === 0);
-    if (drill.cat) crumb(catIdx[drill.cat].name, { cat: drill.cat, sub: null, prod: null }, level === 1 || (level === 2 && !hasSubs));
-    if (drill.cat && hasSubs && drill.sub != null) crumb(drill.sub === NONE ? "No subcategory" : subName(drill.cat, drill.sub), { cat: drill.cat, sub: drill.sub, prod: null }, level === 2);
-    if (drill.prod) crumb(productName(drill.prod), drill, true);
+    const set = target => () => { drill = target; };
+    crumb("All categories", set({ cat: null, sub: null, prod: null }), level === 0);
+    if (drill.cat) crumb(catIdx[drill.cat].name, set({ cat: drill.cat, sub: null, prod: null }), level === 1 || (level === 2 && !hasSubs));
+    if (drill.cat && hasSubs && drill.sub != null) crumb(drill.sub === NONE ? "No subcategory" : subName(drill.cat, drill.sub), set({ cat: drill.cat, sub: drill.sub, prod: null }), level === 2);
+    if (drill.prod) crumb(productName(drill.prod), () => {}, true);
 
     const rows = inP.filter(inDrill), prevRows = prevP.filter(inDrill);
     const total = rows.reduce((a, x) => a + x.amount, 0);
-    const legend = $("legend"); legend.textContent = "";
-    const svg = $("donut"); svg.textContent = "";
     $("prodbar").hidden = level !== 3;
 
     let groups = [];
@@ -1006,7 +1067,12 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       const n = countOf(drill.prod), r = resolve(drill.prod);
       $("prodInfo").textContent = `${catLabel(r.cat, r.sub)} · ${plural(n, "purchase", "purchases")} in total`;
     }
-
+    drawChart(groups, total, level, level === 3 ? "this product" : level === 0 ? "total" : "in this group",
+      level === 0 ? "No spending in this period yet." : "Nothing here in this period.");
+  }
+  function drawChart(groups, total, level, centerLabel, emptyText) {
+    const legend = $("legend"); legend.textContent = "";
+    const svg = $("donut"); svg.textContent = "";
     // donut
     const R = 58, C = 2 * Math.PI * R;
     const ns = "http://www.w3.org/2000/svg";
@@ -1023,18 +1089,20 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       seg.setAttribute("stroke-dasharray", `${Math.max(0, len - (groups.length > 1 ? 1.5 : 0))} ${C}`);
       seg.setAttribute("stroke-dashoffset", String(-acc));
       seg.setAttribute("transform", "rotate(-90 80 80)");
-      if (gr.go) { seg.style.cursor = "pointer"; seg.addEventListener("click", () => { drill = gr.go; render(); }); }
+      if (gr.go || gr.goInc) { seg.style.cursor = "pointer"; seg.addEventListener("click", () => go(gr)); }
       const tt = document.createElementNS(ns, "title"); tt.textContent = `${gr.name}: ${eur(gr.amt)}`; seg.append(tt);
       svg.append(seg); acc += len;
     }
     const t1 = document.createElementNS(ns, "text"); t1.setAttribute("x", 80); t1.setAttribute("y", 82); t1.setAttribute("text-anchor", "middle"); t1.setAttribute("font-size", total >= 10000 ? 15 : 18); t1.setAttribute("font-weight", 700); t1.textContent = eur(total);
-    const t2 = document.createElementNS(ns, "text"); t2.setAttribute("x", 80); t2.setAttribute("y", 100); t2.setAttribute("text-anchor", "middle"); t2.setAttribute("class", "c-sub"); t2.textContent = level === 3 ? "this product" : level === 0 ? "total" : "in this group";
+    const t2 = document.createElementNS(ns, "text"); t2.setAttribute("x", 80); t2.setAttribute("y", 100); t2.setAttribute("text-anchor", "middle"); t2.setAttribute("class", "c-sub"); t2.textContent = centerLabel;
     svg.append(t1, t2);
 
     // legend rows
     for (const gr of groups) {
-      const b = el(gr.go || gr.item ? "button" : "div", "lrow" + (gr.go || gr.item ? "" : " static"));
-      if (b.tagName === "BUTTON") { b.type = "button"; b.onclick = () => { if (gr.go) { drill = gr.go; render(); } else openEdit(gr.item); }; }
+      const clickable = gr.go || gr.goInc || gr.item;
+      const b = el(clickable ? "button" : "div", "lrow" + (clickable ? "" : " static"));
+      if (gr.goInc && gr.goInc === incDrill) b.style.background = "var(--bg)";
+      if (b.tagName === "BUTTON") { b.type = "button"; b.onclick = () => { if (gr.item) openEdit(gr.item); else go(gr); }; }
       const dot = el("span", "dot"); dot.style.background = gr.color;
       const nm = el("span", "nm", gr.name);
       if (gr.watch) nm.append(el("span", "watch", "watch"));
@@ -1043,7 +1111,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       const meta = el("span", "meta");
       const pct = total ? Math.round(gr.amt / total * 100) : 0;
       if (level < 3) {
-        const left = el("span", null, `${pct}%` + (gr.n > 1 || level === 2 || gr.k.startsWith("p:") ? ` · ${plural(gr.n, "purchase", "purchases")}` : ""));
+        const left = el("span", null, `${pct}%` + (gr.n > 1 || level === 2 || gr.k.startsWith("p:") ? ` · ${gr.goInc ? plural(gr.n, "entry", "entries") : plural(gr.n, "purchase", "purchases")}` : ""));
         const d = deltaEl(gr.amt, gr.prev); d.title = `Previous period: ${eur(gr.prev)}`;
         meta.append(left, d);
       }
@@ -1053,7 +1121,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       legend.append(b);
     }
     // what disappeared since the previous period is also worth seeing at the top level
-    if (!groups.length) legend.append(el("div", "empty", level === 0 ? "No spending in this period yet." : "Nothing here in this period."));
+    if (!groups.length) legend.append(el("div", "empty", emptyText));
   }
 
   function render() {
@@ -1061,7 +1129,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     $("budgetSec").hidden = !shared; $("billsSec").hidden = !shared; $("peopleSec").hidden = !shared;
     if (shared) { const B = budget(); renderBudget(B); renderBills(B); }
     $("periodTitle").textContent = shared ? "Shared spending" : "My personal spending";
-    $("listTitle").textContent = shared ? "Spending and income" : "My purchases";
+    $("listTitle").textContent = !shared ? "My purchases" : listKind === "inc" ? "Income" : "Purchases";
     if (document.activeElement !== $("aPaid")) fillPeople($("aPaid"), $("aPaid").value || cfg.name);
 
     const r = range(), s = iso(r.start), e = iso(r.end), pr = prevRange(r), ps = iso(pr.start), pe = iso(pr.end);
@@ -1081,12 +1149,32 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
       if (prevDaily > 0) sub.append(el("br"), `Everyday spending vs ${pr.partial ? "same days " : ""}last ${mode}: `, deltaEl(daily, prevDaily), ` (${eur(daily)} vs ${eur(prevDaily)})`);
     } else sub.textContent = "Nothing in this period yet";
 
-    renderChart(inP, prevP);
+    // filters above the chart: Expenses/Income, person, Housing; they apply to the chart and the list
+    const cInP = shared ? contribs.filter(x => x.date >= s && x.date <= e) : [];
+    $("chartTitle").textContent = listKind === "inc" ? "Where it comes from" : "Where it goes";
+    $("kExp").parentElement.hidden = !shared;
+    setSeg($("kExp"), $("kInc"), listKind === "exp");
+    const names = peopleNames();
+    if (personF && !names.includes(personF)) personF = "";
+    const fp = $("fPerson"); fp.hidden = !shared || names.length < 2;
+    if (document.activeElement !== fp) {
+      fp.textContent = "";
+      const o0 = el("option", null, "Everyone"); o0.value = ""; fp.append(o0);
+      for (const n of names) { const o = el("option", null, n + (n === cfg.name ? " (me)" : "")); o.value = n; fp.append(o); }
+      fp.value = personF;
+    }
+    $("fHousing").hidden = listKind === "inc" || !catIdx.housing;
+    $("fHousing").textContent = showHousing ? "Housing shown" : "Housing hidden";
+    $("fHousing").setAttribute("aria-pressed", String(showHousing));
+    const keep = x => (!personF || x.paidBy === personF) && (showHousing || resolve(x.title).cat !== "housing");
+    const expIn = inP.filter(keep), expPrev = prevP.filter(keep);
+    const byPerson = c => !personF || c.by === personF;
+    const cIn = cInP.filter(byPerson), cPrev = shared ? contribs.filter(c => c.date >= ps && c.date <= pe && byPerson(c)) : [];
+    if (!showHousing && drill.cat === "housing") drill = { cat: null, sub: null, prod: null };
+    renderChart(expIn, expPrev, cIn, cPrev);
 
     // people (shared view)
-    const cInP = shared ? contribs.filter(x => x.date >= s && x.date <= e) : [];
     if (shared) {
-      const names = peopleNames();
       const put = {}, spentBy = {};
       for (const n of names) { put[n] = 0; spentBy[n] = 0; }
       for (const c of contribs) put[c.by] += c.amount;
@@ -1098,44 +1186,35 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
         const l2 = el("div", "l", `spent this ${mode} `); l2.append(el("b", "num", eur(spentBy[n])));
         d.append(el("div", "n", n + (n === cfg.name ? " (you)" : "")), l1, l2); card.append(avatar(n), d); ppl.append(card);
       }
-      const st = $("settle");
-      if (names.length === 2 && put[names[0]] + put[names[1]] > 0) {
-        const [a, b] = names, diff = put[a] - put[b];
-        st.textContent = Math.abs(diff) < 0.01 ? "You've both put in the same amount." : `To even out contributions, ${diff > 0 ? b : a} adds ${eur(Math.abs(diff))}.`;
-        st.hidden = false;
-      } else st.hidden = true;
     }
 
-    // list: Expenses / Income filter, and the category picked in the chart narrows the expenses
-    $("lSeg").hidden = !shared;
-    [["lAll", "all"], ["lExp", "exp"], ["lInc", "inc"]].forEach(([id, k]) => $(id).setAttribute("aria-pressed", String(listKind === k)));
-    const drilled = !!drill.cat && listKind !== "inc";
-    $("lFilt").hidden = !drilled;
-    if (drilled) $("lFiltName").textContent = drill.prod ? productName(drill.prod)
-      : drill.sub != null && catIdx[drill.cat].subs.length ? `${catIdx[drill.cat].name} › ${drill.sub === NONE ? "No subcategory" : subName(drill.cat, drill.sub)}` : catIdx[drill.cat].name;
-    const expRows = listKind === "inc" ? [] : inP.filter(inDrill);
-    const incRows = listKind === "exp" || drilled ? [] : cInP;
-    const expSum = expRows.reduce((a, x) => a + x.amount, 0), incSum = incRows.reduce((a, x) => a + x.amount, 0);
-    const lsum = $("lSum"); lsum.textContent = "";
-    if (listKind === "inc" && incRows.length) {
-      const byCat = {}; for (const c of incRows) byCat[c.cat] = (byCat[c.cat] || 0) + c.amount;
-      lsum.textContent = `Added this ${mode}: ${eur(incSum)} · ` + Object.entries(byCat).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${incName(k)} ${eur(v)}`).join(" · ");
-    } else if (listKind === "all" && shared && (expRows.length || incRows.length) && !drilled) lsum.textContent = `Spent ${eur(expSum)} · added ${eur(incSum)}`;
-    else if (expRows.length) lsum.textContent = `${plural(expRows.length, "purchase", "purchases")} · ${eur(expSum)}`;
+    // list: same filters as the chart, plus whatever is picked in the chart
+    const isInc = listKind === "inc";
+    const drilled = isInc ? !!incDrill : !!drill.cat;
+    const parts = [];
+    if (drilled) parts.push(isInc ? incName(incDrill) : drill.prod ? productName(drill.prod)
+      : drill.sub != null && catIdx[drill.cat].subs.length ? `${catIdx[drill.cat].name} › ${drill.sub === NONE ? "No subcategory" : subName(drill.cat, drill.sub)}` : catIdx[drill.cat].name);
+    if (personF) parts.push(isInc ? `from ${personF}` : `paid by ${personF}`);
+    $("lFilt").hidden = !parts.length; $("lFiltName").textContent = parts.join(", ");
+    const expRows = isInc ? [] : expIn.filter(inDrill);
+    const incRows = isInc ? cIn.filter(c => !incDrill || c.cat === incDrill) : [];
+    const lsum = $("lSum");
+    lsum.textContent = isInc ? (incRows.length ? `${plural(incRows.length, "entry", "entries")} · +${eur(incRows.reduce((a, c) => a + c.amount, 0))}` : "")
+      : expRows.length ? `${plural(expRows.length, "purchase", "purchases")} · ${eur(expRows.reduce((a, x) => a + x.amount, 0))}` + (!showHousing && catIdx.housing ? " · without Housing" : "") : "";
     lsum.hidden = !lsum.textContent;
 
     const rows = [...expRows.map(x => ({ t: "e", x })), ...incRows.map(x => ({ t: "c", x }))].sort((a, b) => b.x.date.localeCompare(a.x.date) || b.x.at - a.x.at);
     const list = $("list"); list.textContent = "";
     if (!rows.length) list.append(el("div", "empty",
-      drilled ? "Nothing in this category in this period."
-      : listKind === "inc" ? "No money added in this period. Type “+500” above to add some."
+      parts.length ? "Nothing matches in this period."
+      : isInc ? "No money added in this period. Type “+500” above to add some."
       : shared ? "Add your first purchase above, e.g. “apples 2”." : "Your personal spending shows here. Choose “Mine” when adding."));
     let curDay = null;
     for (const { t, x } of rows) {
       if (x.date !== curDay) {
         curDay = x.date;
-        const dayTotal = expRows.filter(y => y.date === curDay).reduce((a, y) => a + y.amount, 0);
-        const h = el("div", "day"); h.append(el("span", null, dayLabel(curDay)), el("span", "num", dayTotal ? eur(dayTotal) : "")); list.append(h);
+        const dayTotal = (isInc ? incRows : expRows).filter(y => y.date === curDay).reduce((a, y) => a + y.amount, 0);
+        const h = el("div", "day"); h.append(el("span", null, dayLabel(curDay)), el("span", "num", dayTotal ? (isInc ? "+" : "") + eur(dayTotal) : "")); list.append(h);
       }
       const it = el("button", "item"); it.type = "button";
       const tt = el("div", "t"), cc = el("div", "c"), v = el("div", "v num");
@@ -1158,10 +1237,11 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
     }
   }
   const setListKind = k => { listKind = k; render(); };
-  $("lAll").onclick = () => setListKind("all");
-  $("lExp").onclick = () => setListKind("exp");
-  $("lInc").onclick = () => setListKind("inc");
-  $("lFiltClear").onclick = () => { drill = { cat: null, sub: null, prod: null }; render(); };
+  $("kExp").onclick = () => setListKind("exp");
+  $("kInc").onclick = () => setListKind("inc");
+  $("fPerson").onchange = () => { personF = $("fPerson").value; render(); };
+  $("fHousing").onclick = () => { showHousing = !showHousing; render(); };
+  $("lFiltClear").onclick = () => { drill = { cat: null, sub: null, prod: null }; incDrill = null; personF = ""; render(); };
 
   // ================= sheets =================
   let openSheetId = null;
@@ -1272,7 +1352,7 @@ button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-
   function openCats() {
     draft = CATS.map(c => ({ id: c.id, name: c.name, hidden: c.hidden, watch: c.watch, subs: c.subs.map(s => ({ ...s })) }));
     incDraft = INC.map(c => ({ ...c }));
-    showMsg("cMsg", ""); setCatKind(listKind === "inc" ? "inc" : "exp"); openSheet("shCats");
+    showMsg("cMsg", ""); setCatKind(listKind); openSheet("shCats");
   }
   function setCatKind(k) { catKind = k; setSeg($("cExp"), $("cInc"), k === "exp"); $("newCat").placeholder = k === "inc" ? "New income category" : "New category"; drawCats(); }
   $("cExp").onclick = () => setCatKind("exp");
